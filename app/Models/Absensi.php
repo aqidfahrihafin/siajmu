@@ -4,42 +4,59 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-/**
- * @property integer $id
- * @property integer $id_jadwal
- * @property string $tanggal
- * @property string $status_kehadiran
- * @property string $pokok_pembahasan
- * @property string $koordinat
- * @property string $created_at
- * @property string $updated_at
- * @property Jadwal $jadwal
- * @property Siswa $siswa
- */
 class Absensi extends Model
 {
-    /**
-     * The table associated with the model.
-     * 
-     * @var string
-     */
     protected $table = 'absensi';
 
-    /**
-     * @var array
-     */
-    protected $fillable = ['id_jadwal', 'tanggal', 'status_kehadiran', 'pokok_pembahasan', 'ip_address', 'created_at', 'updated_at'];
+    protected $fillable = [
+        'id_jadwal',
+        'tanggal',
+        'jam_absen',
+        'status_kehadiran',
+        'pokok_pembahasan',
+        'ip_address',
+        'created_at',
+        'updated_at'
+    ];
 
-    /**
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
-     */
     public function jadwal()
     {
-        return $this->belongsTo('App\Models\Jadwal', 'id_jadwal');
+        return $this->belongsTo(Jadwal::class, 'id_jadwal');
     }
-    public function siswa()
-{
-    return $this->belongsTo(Siswa::class, 'id_siswa');
-}
 
+    public function siswa()
+    {
+        return $this->belongsTo(Siswa::class, 'id_siswa');
+    }
+
+    /**
+     * Status kehadiran detail:
+     * - tepat_waktu (≤ 15 menit dari jam mulai)
+     * - lumayan (setelah 15 menit, sebelum pertengahan)
+     * - telat (akhir jam / setelah selesai)
+     * - null (tidak absen)
+     */
+    public function getStatusKehadiranDetailAttribute()
+    {
+        if (!$this->jam_absen || !$this->jadwal) {
+            return null; // null = tidak absen
+        }
+
+        $jamMulai   = \Carbon\Carbon::parse($this->jadwal->jam_mulai);
+        $jamSelesai = \Carbon\Carbon::parse($this->jadwal->jam_selesai);
+        $jamAbsen   = \Carbon\Carbon::parse($this->jam_absen);
+
+        // hitung pertengahan jam pelajaran
+        $jamPertengahan = $jamMulai->copy()->addMinutes(
+            $jamMulai->diffInMinutes($jamSelesai) / 2
+        );
+
+        if ($jamAbsen->lte($jamMulai->copy()->addMinutes(15))) {
+            return 'tepat_waktu';
+        } elseif ($jamAbsen->lte($jamPertengahan)) {
+            return 'lumayan';
+        } else {
+            return 'telat';
+        }
+    }
 }

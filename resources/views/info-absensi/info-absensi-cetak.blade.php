@@ -65,7 +65,6 @@
 	<title>SiAjMu - Cetak</title>
 </head>
 <body>
-  @if($guru != "")
   <div style="text-align: center; font-family: Arial, Helvetica, sans-serif; margin-top: -20px;">
     <strong style="font-size: 18px;">Laporan Absensi Jurnal Guru</strong><br>
     <strong style="font-size: 16px;">MI Miftahul Ulum</strong><br>
@@ -98,39 +97,4 @@
 	        </tr>
          @endforeach
     </tbody>
-  @else
- <div style="text-align: center; font-family: Arial, Helvetica, sans-serif; margin-top: -20px;">
-    <strong style="font-size: 18px;">Laporan Absensi Jurnal Guru</strong><br>
-    <strong style="font-size: 16px;">MI Miftahul Ulum</strong><br>
-    <span style="font-size: 14px;">Sasar, Kapedi, Bluto, Sumenep</span><br>
-    <span style="font-size: 14px;">Jl LPI Miftahul Ulum Kapedi, 69466</span><br>
-	<hr style="border: 2px solid black; margin: 4px 0 1px 0;">
-	<hr style="border: 1px solid black; margin-top: 0;">
-
-    <div style="margin-top: 10px; font-size: 14px;">
-        Periode {{ date("d F Y", strtotime($tanggalAwal)) }} - {{ date("d F Y", strtotime($tanggalAkhir)) }}
-    </div>
-</div>
-
-	<table class="demo-table responsive" >
-		<thead>
-        <tr>
-            <th scope="col">Nama</th>
-            <th scope="col">Tanggal</th>
-            <th scope="col">Keterangan</th>
-            <th scope="col">Pokok Pembahasan</th>
-        </tr>
-		</thead>
-    <tbody>
-        @foreach($data as $value)
-            <tr>
-                <th scope="row">{{ $value->jadwal->staf->nama }}</th>
-			    <th>{{ date("d F Y", strtotime($value->tanggal)) }}</th>
-			    <th>{{ $value->status_kehadiran}}</th>
-			    <th>{{ $value->pokok_pembahasan}}</th>
-	        </tr>
-         @endforeach
-    </tbody>
-  @endif
-  
 </table>

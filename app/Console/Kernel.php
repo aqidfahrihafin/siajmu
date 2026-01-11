@@ -98,5 +98,6 @@ Wassalamu'alaikum wr. wb.";
                 }
             }
         })->everyMinute()->timezone('Asia/Jakarta');
+        
     }
 }

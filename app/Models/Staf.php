@@ -48,5 +48,16 @@ class Staf extends Model
     return $this->belongsTo(\App\Models\User::class, 'user_id', 'id');
 }
 
+public function absensi()
+{
+    return $this->hasManyThrough(
+        \App\Models\Absensi::class,   // model tujuan
+        \App\Models\Jadwal::class,    // model perantara
+        'id_guru',   // FK di tabel jadwal -> staf
+        'id_jadwal', // FK di tabel absensi -> jadwal
+        'id',        // PK staf
+        'id'         // PK jadwal
+    );
+}
 
 }

@@ -10,17 +10,22 @@
                 <th>Tanggal</th>
                 <th>Pokok Pembahasan</th>
                 <th>Status Kehadiran</th>
+                <th>Jam Absen</th>
             </tr>
         </thead>
-        <tbody>
-            @foreach($absensi as $a)
-                <tr>
-                    <td>{{ $a->tanggal }}</td>
-                    <td>{{ $a->pokok_pembahasan }}</td>
-                    <td>{{ $a->status_kehadiran }}</td>
-                </tr>
-            @endforeach
-        </tbody>
+<tbody>
+    @foreach($absensi as $a)
+    <tr>
+        <td>{{ $a->tanggal }}</td>
+        <td>{{ $a->pokok_pembahasan }}</td>
+        <td>{{ $a->status_kehadiran }}</td>
+        <td>
+            {{ date('H:i', strtotime($a->jam_absen)) }}
+        </td>
+    </tr>
+    @endforeach
+</tbody>
+
     </table>
 </section>
 @endsection

@@ -33,7 +33,7 @@
               <div class="card shadow-lg border-0 rounded-4 w-100">
                 <div class="card-body">
                   <div class="pt-3 pb-2 text-center">
-                    <h5 class="card-title text-primary fw-bold">Login ke Akun Anda</h5>
+                    <h5 class="card-title text-primary fw-bold">Masuk ke Akun Anda</h5>
                     <p class="text-muted small">Masukkan Nama Pengguna dan Kata Sandi Anda</p>
                   </div>
                   @if (session('error'))

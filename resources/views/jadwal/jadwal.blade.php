@@ -1,106 +1,148 @@
 @extends ('master')
+
 @section('navigation')
 @endsection
+
 @section('content')
 <section class="section">
-    @if(Auth::user()->role != 'Kepala Sekolah')
-    <a type="button" class="btn btn-primary" style="margin-bottom:10px;" href="{{ route('jadwal-tambah') }}">
-        <i class="ri-add-circle-fill"></i> Tambah Data
-    </a>
-    @endif
-    
-    <div class="row align-items-top">
-        @foreach($data as $value)
-        <div class="col-lg-3" id="item-{{$value->id}}">
-          <div class="card">
-            <div class="card-header">
-                {{$value->hari}}, {{ date('H:i', strtotime($value->jam_mulai)) }} - {{ date('H:i', strtotime($value->jam_selesai)) }}
-            </div>
-            <div class="card-body">
-              <h5 class="card-title">{{ $value->matapelajaran->nama }}</h5>
-              <h6 class="text-muted">Kelas: {{$value->kelas->nama}}</h6>
-              <h6 class="text-muted">Pengajar: {{$value->staf->nama}}</h6>
-              
-              @php
-                  $hariIni = \Carbon\Carbon::now()->toDateString();
-              @endphp
 
-              {{-- Badge status hanya untuk selain kepala sekolah --}}
-              @if(Auth::user()->role != 'Kepala Sekolah')
-                  @if($value->wa_terkirim_date === $hariIni)
-                      <span class="badge bg-success mt-2">📤 Terkirim Hari Ini</span>
-                  @else
-                      <span class="badge bg-secondary mt-2">⏳ Belum Terkirim Hari Ini</span>
-                  @endif
-              @endif
+@if(Auth::user()->role != 'Kepala Sekolah')
+<a class="btn btn-primary mb-3" href="{{ route('jadwal-tambah') }}">
+    <i class="ri-add-circle-fill"></i> Tambah Data
+</a>
+@endif
 
-              {{-- Tombol khusus Kepala Sekolah untuk melihat laporan --}}
-              @if(Auth::user()->role == 'Kepala Sekolah')
-                  <div class="mt-3">
-                      <a href="{{ route('info-absensi-perjadwal', $value->id) }}" class="btn btn-success btn-sm w-100 mb-2">
-                          <i class="ri-book-read-line"></i> Lihat Absensi Guru
-                      </a>
-                      <a href="{{ route('info-absensi-siswa-perjadwal', $value->id) }}" class="btn btn-info btn-sm w-100 text-white">
-                          <i class="ri-user-follow-line"></i> Lihat Absensi Siswa
-                      </a>
-                  </div>
-              @endif
+<div class="table-responsive">
+<table class="table table-bordered align-middle">
+    <thead class="table-success text-center">
+        <tr>
+            <th style="width:220px">Hari / Jam</th>
+            <th>Mata Pelajaran</th>
+            <th>Kelas</th>
+            <th>Waktu</th>
+            <th>Guru</th>
+            <th style="width:160px">Aksi</th>
+        </tr>
+    </thead>
+    <tbody>
 
-            </div>
-            @if(Auth::user()->role != 'Kepala Sekolah')
-            <div class="card-footer">
-              <a type="button" class="btn btn-warning" href="{{ route('jadwal-edit', $value->id) }}">
-                  <i class="ri-pencil-ruler-2-line"></i>
-              </a>
-              <a type="button" class="btn btn-danger" href="#" onclick="deleteData('{{csrf_token()}}', '{{ $value->id }}', 'jadwal-delete')">
-                  <i class="ri-delete-bin-2-line"></i>
-              </a>
-            </div>
-            @endif
-          </div>
-        </div>
+@php
+    use Illuminate\Support\Str;
+    $groupHari = $data->groupBy('hari');
+@endphp
+
+@foreach($groupHari as $hari => $jadwals)
+
+    {{-- HEADER HARI --}}
+    <tr class="table-light fw-bold hari-row cursor-pointer"
+        data-hari="{{ Str::slug($hari) }}">
+        <td colspan="6">
+            <i class="ri-arrow-right-s-line toggle-hari me-1"></i>
+            {{ $hari }}
+        </td>
+    </tr>
+
+    @php
+        // Urutkan jadwal berdasarkan jam
+        $jadwalsSorted = $jadwals->sortBy('jam_mulai')->values();
+
+        // Kelompokkan otomatis jadi Jam ke-1,2,3
+        $jamGroups = $jadwalsSorted->groupBy('jam_mulai');
+        $jamKe = 1;
+    @endphp
+
+    @foreach($jamGroups as $jam => $items)
+
+        {{-- HEADER JAM --}}
+        <tr class="jam-row fw-bold d-none cursor-pointer bg-success-subtle"
+            data-parent="{{ Str::slug($hari) }}"
+            data-jam="jam{{ $jamKe }}-{{ Str::slug($hari) }}">
+            <td colspan="6">
+                <i class="ri-arrow-right-s-line toggle-jam me-1"></i>
+                🕒 Jam ke-{{ $jamKe }}
+            </td>
+        </tr>
+
+        @foreach($items as $jadwal)
+        {{-- ISI JADWAL --}}
+        <tr class="jadwal-row d-none"
+            data-parent="jam{{ $jamKe }}-{{ Str::slug($hari) }}">
+            <td></td>
+            <td>{{ $jadwal->matapelajaran->nama }}</td>
+            <td>{{ $jadwal->kelas->nama }}</td>
+            <td>
+                {{ date('H:i', strtotime($jadwal->jam_mulai)) }} -
+                {{ date('H:i', strtotime($jadwal->jam_selesai)) }}
+            </td>
+            <td>{{ $jadwal->staf->nama }}</td>
+            <td class="text-center">
+                @if(Auth::user()->role == 'Kepala Sekolah')
+                    <a href="{{ route('info-absensi-perjadwal', $jadwal->id) }}"
+                       class="btn btn-success btn-sm mb-1 w-100">
+                        Absensi Guru
+                    </a>
+                    <a href="{{ route('info-absensi-siswa-perjadwal', $jadwal->id) }}"
+                       class="btn btn-info btn-sm text-white w-100">
+                        Absensi Siswa
+                    </a>
+                @else
+                    <a href="{{ route('jadwal-edit', $jadwal->id) }}"
+                       class="btn btn-warning btn-sm">
+                        <i class="ri-pencil-line"></i>
+                    </a>
+                    <button class="btn btn-danger btn-sm"
+                        onclick="deleteData('{{ csrf_token() }}','{{ $jadwal->id }}','jadwal-delete')">
+                        <i class="ri-delete-bin-line"></i>
+                    </button>
+                @endif
+            </td>
+        </tr>
         @endforeach
-    </div>
 
-    {{-- Modal Form Absensi Guru --}}
-    <div class="modal fade" id="verticalycentered" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title">Form Rekam Absensi</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body" id="modal-absensi-content">
-              
-            </div>
-          </div>
-        </div>
-    </div>
-        
-    {{-- Modal Form Absensi Siswa --}}
-    <div class="modal fade" id="modal-siswa" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Form Rekam Absensi Siswa</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body" id="modal-siswa-content2">
-                </div>
-            </div>
-        </div>
-    </div>
+        @php $jamKe++; @endphp
+    @endforeach
 
-<script>
-function bukaFormAbsensiSiswa(jadwalId) {
-  $.get('/akademik/jadwal/AbsensiSiswa', { id: jadwalId }, function(data) {
-    $('#modal-siswa-content2').html(data);
-    $('#modal-siswa').modal('show');
-  }).fail(function(xhr) {
-    console.error('Gagal load form:', xhr.responseText);
-  });
-}
-</script>
+@endforeach
+
+    </tbody>
+</table>
+</div>
 
 </section>
+
+{{-- SCRIPT TOGGLE --}}
+<script>
+document.querySelectorAll('.hari-row').forEach(hari => {
+    hari.addEventListener('click', function () {
+        let key = this.dataset.hari;
+        let icon = this.querySelector('.toggle-hari');
+
+        document.querySelectorAll(`[data-parent="${key}"]`)
+            .forEach(el => el.classList.toggle('d-none'));
+
+        icon.classList.toggle('ri-arrow-right-s-line');
+        icon.classList.toggle('ri-arrow-down-s-line');
+    });
+});
+
+document.querySelectorAll('.jam-row').forEach(jam => {
+    jam.addEventListener('click', function () {
+        let key = this.dataset.jam;
+        let icon = this.querySelector('.toggle-jam');
+
+        document.querySelectorAll(`[data-parent="${key}"]`)
+            .forEach(el => el.classList.toggle('d-none'));
+
+        icon.classList.toggle('ri-arrow-right-s-line');
+        icon.classList.toggle('ri-arrow-down-s-line');
+    });
+});
+</script>
+
+<style>
+.cursor-pointer { cursor:pointer; }
+.hari-row:hover { background:#eef6f0; }
+.jam-row:hover { background:#d1e7dd; }
+</style>
+
 @endsection

@@ -19,16 +19,19 @@ class JadwalController extends Controller
 
     public function index()
     {
-    $data = Jadwal::with(['matapelajaran', 'kelas', 'staf'])
-        ->withCount([
-            'absensi as jumlah_absensi_guru',
-            'absensiSiswa as jumlah_absensi_siswa'
-        ])
+        $hariIni = Carbon::now()->locale('id')->dayName;
+
+        $data = Jadwal::with(['matapelajaran', 'kelas', 'staf'])
+            ->withCount([
+                'absensi as jumlah_absensi_guru',
+                'absensiSiswa as jumlah_absensi_siswa'
+            ])
+            // Prioritaskan hari ini ke atas
+            ->orderByRaw("CASE WHEN hari = ? THEN 0 ELSE 1 END", [$hariIni])
+            // lalu urutkan sesuai urutan hari biasa
             ->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu')")
             ->orderBy('jam_mulai', 'asc')
             ->get();
-
-        $hariIni = Carbon::now()->locale('id')->dayName;
 
     return view('jadwal.jadwal', compact('data', 'hariIni'));
     }
@@ -76,7 +79,35 @@ class JadwalController extends Controller
 
         return redirect('akademik/jadwal');
     }
-    
+protected function getRealIp(Request $request)
+{
+    // 1. Coba dulu ambil dari header proxy
+    if ($request->headers->has('X-Forwarded-For')) {
+        $forwarded = $request->header('X-Forwarded-For');
+        return trim(explode(',', $forwarded)[0]);
+    }
+    if ($request->headers->has('X-Real-IP')) {
+        return $request->header('X-Real-IP');
+    }
+
+    // 2. Kalau tetap localhost, coba API eksternal
+    $ip = $request->ip();
+    if ($ip === '127.0.0.1' || $ip === '::1') {
+        try {
+            $client = new \GuzzleHttp\Client();
+            $response = $client->get('https://api.ipify.org?format=json', ['timeout' => 3]);
+            $json = json_decode($response->getBody(), true);
+            if (isset($json['ip'])) {
+                return $json['ip'];
+            }
+        } catch (\Exception $e) {
+            \Log::error("Gagal ambil IP publik: " . $e->getMessage());
+        }
+    }
+
+    return $ip;
+}
+
 
   public function rekamAbsensi(Request $request)
 {
@@ -101,78 +132,70 @@ class JadwalController extends Controller
     ]);
 }
 
+public function simpanAbsensi(Request $request)
+{
+    date_default_timezone_set('Asia/Jakarta');
+    $date = date("Y-m-d");
+
+    $data = Jadwal::findOrFail($request->id);
+
+    // Ambil IP asli
     
-    
+    $userIP = $this->getRealIp($request);
 
-    
-    public function simpanAbsensi(Request $request)
-    {
-        date_default_timezone_set('Asia/Jakarta');
-        $date = date("Y-m-d");
-        $time = date("H:i");
+    $validIP = DataOption::where('entity', 'IP Valid')->value('nama');
+    $daftarIP = $validIP ? array_map('trim', explode(',', $validIP)) : [];
 
-        $data = Jadwal::findOrFail($request->id);
+    $isValidasiDiaktifkan = DataOption::where('entity', 'aktifkan_validasi')->value('nama');
+    $statusValidasiSistem = DataOption::where('entity', 'Status Validasi Sistem')->value('nama');
 
-       
-    // Cek apakah validasi IP diaktifkan
-    $validasiAktif = DataOption::where('entity', 'Status Validasi Sistem')->value('nama'); // diambil dari hidden input "statusValidasi"
+    // Logging untuk debug
+    \Log::info("==== DEBUG ABSENSI GURU ====");
+    \Log::info("request->ip(): " . $request->ip());
+    \Log::info("X-Forwarded-For: " . $request->header('X-Forwarded-For'));
+    \Log::info("IP final: {$userIP}");
+    \Log::info("Daftar IP valid: " . json_encode($daftarIP));
 
-    if ($validasiAktif === 'IP') {
-        $isValidasiDiaktifkan = DataOption::where('entity', 'aktifkan_validasi')->value('nama');
-
-        if ($isValidasiDiaktifkan == 1) {
-            $userIP = $request->ip(); // Ambil IP pengguna
-            $validIP = DataOption::where('entity', 'IP Valid')->value('nama');
-            $daftarIP = array_map('trim', explode(',', $validIP));
-
-            if (!in_array($userIP, $daftarIP)) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Maaf, Anda hanya dapat melakukan absensi siswa jika terhubung ke jaringan yang valid.'
-                ], 400);
-            }
-        }
-    }
-    
-
-
-        // Cek apakah sudah absen hari ini
-        $sudahAbsen = Absensi::where('id_jadwal', $data->id)
-            ->where('tanggal', $date)
-            ->exists();
-
-        if ($sudahAbsen) {
+    // Validasi IP
+    if ($isValidasiDiaktifkan == 1 && $statusValidasiSistem === 'IP') {
+        if (!in_array($userIP, $daftarIP)) {
+            \Log::warning("Absensi GAGAL: IP {$userIP} tidak ada di daftar");
             return response()->json([
                 'status' => 'error',
-                'message' => 'Anda sudah melakukan absen hari ini.'
-            ], 400);
+                'message' => "Absensi gagal: IP anda ({$userIP}) tidak sesuai dengan IP yang valid."
+            ], 403);
         }
-
-        // Simpan absensi
-        $absensi = new Absensi();
-        $absensi->id_jadwal = $data->id;
-        $absensi->tanggal = $date;
-        $absensi->status_kehadiran = "Hadir";
-        $absensi->pokok_pembahasan = $request->pokok_pembahasan ?? '-';
-        $absensi->ip_address = $request->ip();
-        $absensi->save();
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Absen berhasil dilakukan.'
-        ]);
     }
 
+    // Cek apakah sudah absen
+    $sudahAbsen = Absensi::where('id_jadwal', $data->id)
+        ->where('tanggal', $date)
+        ->exists();
 
-        //public function rekamAbsensiSiswa($id)
-        //{
-            //$jadwal = Jadwal::with('kelas')->findOrFail($id);
-            
-            //$siswa = Siswa::where('id_kelas', $jadwal->id_kelas)->get();
+    if ($sudahAbsen) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Anda sudah melakukan absen hari ini.'
+        ], 400);
+    }
 
-            //return view('jadwal.AbsensiSiswa', compact('jadwal', 'siswa'));
+    // Simpan absensi
+    Absensi::create([
+        'id_jadwal'        => $data->id,
+        'tanggal'          => $date,
+        'jam_absen'        => now()->format('H:i:s'), // <--- tambahkan ini
+        'status_kehadiran' => "Hadir",
+        'pokok_pembahasan' => $request->pokok_pembahasan ?? '-',
+        'ip_address'       => $userIP,
+    ]);
 
-       // }
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'Absen berhasil dilakukan.'
+    ]);
+}
+
 public function rekamAbsensiSiswa($id)
 {
     date_default_timezone_set('Asia/Jakarta');
@@ -197,54 +220,56 @@ public function rekamAbsensiSiswa($id)
     ]);
 }
 
-
-    public function simpanAbsensiSiswa(Request $request)
+public function simpanAbsensiSiswa(Request $request)
 {
     date_default_timezone_set('Asia/Jakarta');
     $date = date("Y-m-d");
     $time = date("H:i");
 
     $jadwalId = $request->input('id');
-    $absensiData = $request->input('status_kehadiran_siswa'); // array: [id_siswa => status];
-
-    // Cari data jadwal
     $jadwal = Jadwal::findOrFail($jadwalId);
 
-    // Validasi waktu absensi
-   // if ($time < $jadwal->jam_mulai || $time > $jadwal->jam_selesai) {
-      //  return response()->json([
-          //  'status' => 'error',
-          //  'message' => "Maaf, Anda hanya dapat melakukan absen saat jam pelajaran berlangsung, yaitu dari {$jadwal->jam_mulai} hingga {$jadwal->jam_selesai}."
-        //], 400);
-   // }
-// Cek apakah validasi IP diaktifkan
-$validasiAktif = DataOption::where('entity', 'Status Validasi Sistem')->value('nama'); // diambil dari hidden input "statusValidasi"
+    // Validasi jam absensi
+    if ($time < $jadwal->jam_mulai || $time > $jadwal->jam_selesai) {
+        return response()->json([
+            'status' => 'error',
+            'message' => "Absensi hanya dapat dilakukan antara jam {$jadwal->jam_mulai} sampai {$jadwal->jam_selesai}"
+        ], 400);
+    }
 
-if ($validasiAktif === 'IP') {
+    // Ambil IP asli
+    $userIP = $this->getRealIp($request);
+
+    $validIP = DataOption::where('entity', 'IP Valid')->value('nama');
+    $daftarIP = $validIP ? array_map('trim', explode(',', $validIP)) : [];
+
     $isValidasiDiaktifkan = DataOption::where('entity', 'aktifkan_validasi')->value('nama');
+    $statusValidasiSistem = DataOption::where('entity', 'Status Validasi Sistem')->value('nama');
 
-    if ($isValidasiDiaktifkan == 1) {
-        $userIP = $request->ip(); // Ambil IP pengguna
-        $validIP = DataOption::where('entity', 'IP Valid')->value('nama');
-        $daftarIP = array_map('trim', explode(',', $validIP));
+    // Logging untuk debug
+    \Log::info("==== DEBUG ABSENSI SISWA ====");
+    \Log::info("request->ip(): " . $request->ip());
+    \Log::info("X-Forwarded-For: " . $request->header('X-Forwarded-For'));
+    \Log::info("IP final: {$userIP}");
+    \Log::info("Daftar IP valid: " . json_encode($daftarIP));
 
+    // Validasi IP
+    if ($isValidasiDiaktifkan == 1 && $statusValidasiSistem === 'IP') {
         if (!in_array($userIP, $daftarIP)) {
+            \Log::warning("Absensi siswa GAGAL: IP {$userIP} tidak ada di daftar");
             return response()->json([
                 'status' => 'error',
-                'message' => 'Maaf, Anda hanya dapat melakukan absensi siswa jika terhubung ke jaringan yang valid.'
-            ], 400);
+                'message' => "Absensi gagal: IP anda ({$userIP}) tidak sesuai dengan IP yang valid."
+            ], 403);
         }
     }
-}
 
+    // Ambil data absensi siswa
     $absensiData = $request->input('status_kehadiran_siswa');
-
-    // Jika datang sebagai string JSON, decode dulu
     if (is_string($absensiData)) {
         $absensiData = json_decode($absensiData, true);
     }
 
-    // Validasi array
     if (!is_array($absensiData)) {
         return response()->json([
             'status' => 'error',
@@ -252,15 +277,19 @@ if ($validasiAktif === 'IP') {
         ], 400);
     }
 
-    // Simpan absensi tiap siswa
+    // Simpan absensi per siswa (pakai updateOrCreate biar tidak dobel)
     foreach ($absensiData as $id_siswa => $status) {
-        $absen = new AbsensiSiswa();
-        $absen->id_jadwal = $jadwalId;
-        $absen->id_siswa = $id_siswa;
-        $absen->tanggal = $date;
-        $absen->status_kehadiran_siswa = $status;
-        $absen->ip_address = $request->ip(); // simpan IP client
-        $absen->save();
+        AbsensiSiswa::updateOrCreate(
+            [
+                'id_jadwal' => $jadwalId,
+                'id_siswa'  => $id_siswa,
+                'tanggal'   => $date,
+            ],
+            [
+                'status_kehadiran_siswa' => $status,
+                'ip_address'             => $userIP,
+            ]
+        );
     }
 
     return response()->json([
@@ -268,7 +297,6 @@ if ($validasiAktif === 'IP') {
         'message' => 'Absensi siswa berhasil disimpan.'
     ]);
 }
-
 
     public function rekapData(Request $request)
     {

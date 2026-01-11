@@ -216,7 +216,7 @@
         </a>
        @endif
       </li><!-- End Register Page Nav -->
-      @if(Auth::check() && Auth::user()->role != 'Bendahara' && Auth::user()->role != 'Kepala Sekolah')
+      @if(Auth::check() && Auth::user()->role != 'Bendahara')
       <li class="nav-item">
         <a class="nav-link {{ request()->is('informasi/pengunjung*') ? '' : 'collapsed' }}" href="{{ route('info-absensi-siswa') }}">
           <i class="bi-list-check"></i>
@@ -332,6 +332,7 @@
                 _token: token,
                 tanggalAwal: tanggalAwal,
                 tanggalAkhir: tanggalAkhir,
+                idguru: idguru,
             },
             function (data) {
                 $('#table-data').html(data);

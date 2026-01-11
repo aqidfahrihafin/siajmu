@@ -27,7 +27,7 @@
           <label for="aktifkan_validasi" class="form-label fw-semibold">Status Validasi</label>
           <select class="form-select rounded-pill" id="aktifkan_validasi" name="aktifkan_validasi" required>
             <option value="1" {{ isset($validasiAktif) && $validasiAktif === 1 ? 'selected' : '' }}>Validasi IP Aktif</option>
-            <option value="0" {{ isset($validasiAktif) && $validasiAktif === 0 ? 'selected' : '' }}> Validasi IP Nonaktifkan</option>
+            <option value="0" {{ isset($validasiAktif) && $validasiAktif === 0 ? 'selected' : '' }}> Validasi IP Nonaktif</option>
           </select>
           <div class="form-text">Jika nonaktif, guru dapat absensi dari jaringan manapun.</div>
           <input type="hidden" name="validasiAktifId" value="{{ $validasiAktifId ?? '' }}">

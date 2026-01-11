@@ -20,10 +20,23 @@
             <input type="text" name="username" class="form-control shadow-sm" value="{{ Auth::user()->username }}" required>
           </div>
 
-          <div class="mb-4">
-            <label class="form-label fw-semibold">Foto Profil</label>
-            <input type="file" name="userpp" class="form-control shadow-sm" accept="image/*">
-          </div>
+         <div class="mb-4">
+  <label for="userpp" class="form-label fw-semibold">Foto Profil</label>
+  <input type="file" name="userpp" id="userpp" class="form-control shadow-sm" accept="image/*">
+  <small class="text-muted">Ukuran maksimal: 2 MB</small>
+</div>
+
+<script>
+  document.getElementById('userpp').addEventListener('change', function() {
+    const file = this.files[0];
+    const maxSize = 2 * 1024 * 1024; // 2 MB dalam byte
+
+    if (file && file.size > maxSize) {
+      alert('Ukuran gambar maksimal 2 MB. Silakan pilih file lain.');
+      this.value = ''; // reset input
+    }
+  });
+</script>
 
           <div class="d-flex justify-content-end">
             <button type="submit" class="btn btn-success px-4 rounded-pill shadow-sm">
